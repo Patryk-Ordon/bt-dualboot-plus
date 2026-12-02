@@ -140,11 +140,25 @@ see https://pogostick.net/~pnh/ntpasswd/
 
 ## Install
 
+Install the version from this repository. It may not be available as a
+`bt-dualboot` release on the public PyPI, so `pip install bt-dualboot` may
+install a different project version (or fail to find this one).
+
+Clone this repository, then run the following commands from its directory:
+
 ```console
-$ sudo pip install bt-dualboot
+$ git clone https://github.com/Patryk-Ordon/bt-dualboot-plus.git
+$ cd bt-dualboot-plus
+$ sudo apt install python3-venv
+$ sudo python3 -m venv /opt/bt-dualboot
+$ sudo /opt/bt-dualboot/bin/pip install .
+$ sudo ln -s /opt/bt-dualboot/bin/bt-dualboot /usr/local/bin/bt-dualboot
 ```
 
-NOTES: **sudo** - application requires read-only access to bluetooth devices configuration files which is inaccessible for regular user. Native OS packages will be added in next releases.
+The virtual environment keeps the package separate from the system Python. The
+symlink makes the `bt-dualboot` command available system-wide. Run it with
+`sudo`, because the application needs access to Bluetooth configuration files
+that are not accessible to a regular user.
 
 ### Supported OS
 
