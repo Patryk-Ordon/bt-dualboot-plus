@@ -1,6 +1,8 @@
 import re
+from types import SimpleNamespace
 from bt_dualboot import __version__
 from bt_dualboot.bluetooth_device import BluetoothDevice
+from bt_dualboot.cli.app import Application
 from bt_dualboot.cli.tools import print_devices_list
 
 
@@ -60,3 +62,30 @@ class Test__print_devices_list:
         _print_with_common_args([])
         stdout, stderr = capsys.readouterr()
         snapshot.assert_match(stdout, "stdout")
+
+
+def test_list_devices_shows_ambiguous_ble_devices_in_own_section(monkeypatch, capsys):
+    ambiguous_device = BluetoothDevice(mac="D1:08:77:3F:94:7A", name="Bonobo V2 RGB")
+
+    class SyncManagerStub:
+        def devices_both_synced(self):
+            return []
+
+        def devices_needs_sync(self):
+            return []
+
+        def devices_absent_windows(self):
+            return []
+
+        def devices_ble_mapping_ambiguous(self):
+            return [ambiguous_device]
+
+    app = Application(SimpleNamespace(bot=False))
+    monkeypatch.setattr(app, "_sync_manager", lambda: SyncManagerStub())
+
+    app.list_devices()
+
+    stdout, _ = capsys.readouterr()
+    assert "BLE devices needing mapping" in stdout
+    assert "[D1:08:77:3F:94:7A] Bonobo V2 RGB" in stdout
+    assert "matching is ambiguous" in stdout

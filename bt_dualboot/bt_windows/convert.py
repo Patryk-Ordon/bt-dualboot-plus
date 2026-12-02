@@ -71,8 +71,59 @@ def hex_string_from_reg(hex_string_reg):
         str: kind of 'A61B7F1BD9A35F3CF7E675EF2161A836'
     """
 
-    _, value = hex_string_reg.split(":")
-    return "".join(value.split(",")).upper()
+    if ":" not in hex_string_reg:
+        raise ValueError(f"invalid registry hex value: {hex_string_reg}")
+    kind, value = hex_string_reg.split(":", 1)
+    if kind.lower() not in ("hex", "hex(b)"):
+        raise ValueError(f"expected registry hex value, got {kind}")
+    value = value.replace(",", "").replace(" ", "")
+    if len(value) % 2 or re.fullmatch(r"[0-9a-fA-F]*", value) is None:
+        raise ValueError(f"invalid registry hex value: {hex_string_reg}")
+    return value.upper()
+
+
+def registry_hex_key(value, length=16):
+    """Convert a REG_BINARY value to a validated, uppercase key."""
+    result = hex_string_from_reg(value)
+    if len(result) != length * 2:
+        raise ValueError(f"expected {length} bytes, got {len(result) // 2}")
+    return result
+
+
+def registry_integer(value, bits):
+    """Decode registry integers; REG_BINARY byte arrays use little-endian order."""
+    if ":" not in value:
+        raise ValueError(f"invalid registry integer: {value}")
+    kind, raw = value.split(":", 1)
+    expected_kind = "dword" if bits == 32 else "qword"
+    if kind.lower() == expected_kind:
+        if re.fullmatch(r"[0-9a-fA-F]{%d}" % (bits // 4), raw) is None:
+            raise ValueError(f"expected {expected_kind} with {bits // 4} hex digits")
+        return int(raw, 16)
+    elif kind.lower() == "hex(b)":
+        if re.fullmatch(r"[0-9a-fA-F]{2}(?:,[0-9a-fA-F]{2}){%d}" % (bits // 8 - 1), raw) is None:
+            raise ValueError(f"expected hex(b) with {bits // 8} bytes")
+        raw_bytes = bytes.fromhex(raw.replace(",", ""))
+    else:
+        raise ValueError(f"expected {expected_kind} or hex(b) with {bits // 8} bytes")
+    return int.from_bytes(raw_bytes, byteorder="little")
+
+
+def registry_address(value):
+    """Decode Windows' REG_QWORD Bluetooth Address to a colon-separated MAC."""
+    if ":" not in value:
+        raise ValueError(f"invalid registry address: {value}")
+    kind, raw = value.split(":", 1)
+    if kind.lower() == "qword" and re.fullmatch(r"[0-9a-fA-F]{16}", raw):
+        octets = int(raw, 16).to_bytes(8, byteorder="little")
+    elif kind.lower() in ("hex", "hex(b)"):
+        raw = raw.replace(",", "").replace(" ", "")
+        if re.fullmatch(r"[0-9a-fA-F]{12,16}", raw) is None or len(raw) % 2:
+            raise ValueError(f"invalid registry address: {value}")
+        octets = bytes.fromhex(raw)
+    else:
+        raise ValueError(f"invalid registry address: {value}")
+    return ":".join("%02X" % byte for byte in reversed(octets[:6]))
 
 
 def hex_string_to_reg_value(hex_string):

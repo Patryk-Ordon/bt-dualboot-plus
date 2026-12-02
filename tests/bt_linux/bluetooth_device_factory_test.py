@@ -18,6 +18,8 @@ def test_extract_info():
         "name": "DEV-1-02-Name",
         "class": "0x000540",
         "pairing_key": "A515CBE4E8F2E236FF999C0A53369EF6",
+        "ble_keys": {},
+        "supported_technologies": "BR/EDR;",
     }
     assert extract_info(SAMPLE_DEVICE_INFO_PATH) == expected
 
@@ -32,3 +34,31 @@ def test_bluetooth_device_factory():
     assert device.name                  == "DEV-1-02-Name"
     assert device.pairing_key           == "A515CBE4E8F2E236FF999C0A53369EF6"
     # fmt: on
+
+
+def test_extract_info_accepts_ble_without_link_key(tmp_path):
+    info_path = tmp_path / "info"
+    info_path.write_text(
+        """[General]
+Name=BLE device
+AddressType=public
+SupportedTechnologies=LE;
+
+[IdentityResolvingKey]
+Key=00112233445566778899AABBCCDDEEFF
+
+[PeripheralLongTermKey]
+Key=FFEEDDCCBBAA99887766554433221100
+EDiv=4660
+Rand=1311768467463790320
+"""
+    )
+
+    info = extract_info(str(info_path))
+    assert info["pairing_key"] is None
+    assert info["ble_keys"] == {
+        "ltk": "FFEEDDCCBBAA99887766554433221100",
+        "irk": "00112233445566778899AABBCCDDEEFF",
+        "ediv": 4660,
+        "erand": 1311768467463790320,
+    }

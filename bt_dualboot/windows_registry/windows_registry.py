@@ -140,8 +140,10 @@ class WindowsRegistry:
           (ConfigParser): parsed instance
         """
 
-        reg_data = ConfigParser()
-        reg_data.read_string(self.export(reg_key))
+        reg_data = ConfigParser(interpolation=None)
+        exported_text = self.export(reg_key)
+        if exported_text.strip():
+            reg_data.read_string(exported_text)
         return reg_data
 
     def import_dict(self, data_dict, safe=True, auto_prefix=True):

@@ -184,6 +184,14 @@ class Application:
         )
 
         print_devices_list(
+            "ble_mapping",
+            "BLE devices needing mapping",
+            devices=sync_manager.devices_ble_mapping_ambiguous(),
+            annotation="Windows BLE records exist, but the matching is ambiguous. Run `--sync-all` in an interactive terminal to choose the correct record.",
+            bot=self.opts.bot,
+        )
+
+        print_devices_list(
             "missing_win",
             "Have to be paired in Windows",
             devices=sync_manager.devices_absent_windows(),
@@ -219,12 +227,17 @@ class Application:
           macs (list<str>): list of devices MACs
         """
         with no_device_error_handler():
-            self._sync_manager().push(macs, dry_run=self.is_dry_run())
+            sync_manager = self._sync_manager()
+            if sys.stdin.isatty() and not self.opts.bot:
+                sync_manager.resolve_unmatched_ble(target_macs=macs)
+            sync_manager.push(macs, dry_run=self.is_dry_run())
             print(f"synced {', '.join(macs)} successfully")
 
     def sync_all(self):
         sync_manager = self._sync_manager()
         with sync_manager.no_cache():
+            if sys.stdin.isatty() and not self.opts.bot:
+                sync_manager.resolve_unmatched_ble()
             devices_for_push = sync_manager.devices_needs_sync()
 
             if devices_for_push is None or len(devices_for_push) == 0:

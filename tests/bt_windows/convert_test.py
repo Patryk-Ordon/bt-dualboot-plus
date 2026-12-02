@@ -55,3 +55,26 @@ def test_hex_string_to_reg_value():
     hex_string = "A61B7F1BD9A35F3CF7E675EF2161A836"
     expected = "hex:a6,1b,7f,1b,d9,a3,5f,3c,f7,e6,75,ef,21,61,a8,36"
     assert hex_string_to_reg_value(hex_string) == expected
+
+
+def test_registry_hex_key_validates_length_and_whitespace():
+    assert registry_hex_key("hex:01,02,03,04,05,06,07,08,09,0a,0b,0c,0d,0e,0f,10") == (
+        "0102030405060708090A0B0C0D0E0F10"
+    )
+    with pytest.raises(ValueError):
+        registry_hex_key("hex:01, 02")
+
+
+def test_registry_integer_decodes_dword_and_qword_as_numeric_hex():
+    assert registry_integer("dword:00001234", 32) == 0x1234
+    assert registry_integer("dword:00004669", 32) == 18025
+    assert registry_integer("qword:0102030405060708", 64) == 0x0102030405060708
+
+
+def test_registry_integer_decodes_binary_values_as_little_endian_without_truncating():
+    expected = int.from_bytes(bytes.fromhex("0102030405060708"), byteorder="little")
+    assert registry_integer("hex(b):01,02,03,04,05,06,07,08", 64) == expected
+
+
+def test_registry_address_decodes_little_endian_address():
+    assert registry_address("qword:0000C0C7F46242F2") == "C0:C7:F4:62:42:F2"

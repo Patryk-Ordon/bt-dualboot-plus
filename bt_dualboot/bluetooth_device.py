@@ -19,6 +19,11 @@ class BluetoothDevice:
         adapter_mac=None,
         device_class=None,
         source=None,
+        ble_keys=None,
+        supported_technologies=None,
+        registry_mac=None,
+        info_path=None,
+        sync_reason=None,
     ):
         # fmt: off
         self.source         = source
@@ -27,6 +32,11 @@ class BluetoothDevice:
         self.name           = name
         self.pairing_key    = pairing_key
         self.adapter_mac    = adapter_mac
+        self.ble_keys       = ble_keys or {}
+        self.supported_technologies = supported_technologies or ""
+        self.registry_mac  = registry_mac
+        self.info_path     = info_path
+        self.sync_reason   = sync_reason
         # fmt: on
 
     def __repr__(self):
@@ -48,3 +58,6 @@ class BluetoothDevice:
 
     def is_source_windows(self):
         return self.source == "Windows"
+
+    def is_ble(self):
+        return "LE" in self.supported_technologies.upper() or bool(self.ble_keys)

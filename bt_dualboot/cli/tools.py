@@ -104,7 +104,10 @@ def print_devices_list(section_id, caption, devices, annotation=None, message_no
                 print()
 
             for device in devices:
-                print(f" [{device.mac}] {device.name}")
+                line = f" [{device.mac}] {device.name}"
+                if device.sync_reason:
+                    line += " ({})".format(device.sync_reason)
+                print(line)
             pass
         elif message_not_found is not None:
             print()

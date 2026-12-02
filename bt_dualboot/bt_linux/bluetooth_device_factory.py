@@ -33,10 +33,37 @@ def extract_info(device_info_path):
     config = ConfigParser()
     config.read(device_info_path)
     # fmt: off
+    pairing_key = config.get("LinkKey", "Key", fallback=None)
+    ble_keys = {}
+    for section in ("LongTermKey", "PeripheralLongTermKey", "SlaveLongTermKey"):
+        if config.has_option(section, "Key") and "ltk" not in ble_keys:
+            ble_keys["ltk"] = config.get(section, "Key").replace(" ", "").upper()
+    section_fields = {
+        "IdentityResolvingKey": ("irk", "Key"),
+        "RemoteSignatureKey": ("csrk", "Key"),
+        "LocalSignatureKey": ("csrk_inbound", "Key"),
+    }
+    for section, (name, field) in section_fields.items():
+        if config.has_option(section, field):
+            ble_keys[name] = config.get(section, field).replace(" ", "").upper()
+
+    ltk_section = next(
+        (name for name in ("LongTermKey", "PeripheralLongTermKey", "SlaveLongTermKey") if config.has_section(name)),
+        None,
+    )
+    if ltk_section:
+        for field, name in (("EDiv", "ediv"), ("Rand", "erand")):
+            for candidate in ("LongTermKey", "PeripheralLongTermKey", "SlaveLongTermKey"):
+                if config.has_option(candidate, field):
+                    ble_keys[name] = int(config.get(candidate, field), 10)
+                    break
+
     return {
-        "name":         config.get("General", "Name"),
-        "class":        config.get("General", "Class", fallback=None),
-        "pairing_key":  config.get("LinkKey", "Key"),
+        "name": config.get("General", "Name", fallback=None),
+        "class": config.get("General", "Class", fallback=None),
+        "pairing_key": pairing_key,
+        "ble_keys": ble_keys,
+        "supported_technologies": config.get("General", "SupportedTechnologies", fallback=""),
     }
     # fmt: on
 
@@ -61,4 +88,7 @@ def bluetooth_device_factory(device_info_path):
         name=info["name"],
         pairing_key=info["pairing_key"],
         adapter_mac=macs["adapter_mac"],
+        ble_keys=info["ble_keys"],
+        supported_technologies=info["supported_technologies"],
+        info_path=device_info_path,
     )

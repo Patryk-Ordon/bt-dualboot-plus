@@ -32,6 +32,23 @@ class TestExport:
 
         assert sample_value == expected
 
+    def test_empty_export_returns_empty_config(self, windows_registry, monkeypatch):
+        monkeypatch.setattr(windows_registry, "export", lambda _: "")
+
+        assert windows_registry.export_as_config(r"ControlSet001\Enum\BTHLE").sections() == []
+
+    def test_configparser_preserves_percent_expansion_values(self, windows_registry, monkeypatch):
+        registry_data = (
+            '[PYTHONCHNTPWEXCHANGE\\ControlSet001\\Enum\\BTHLE\\Dev_test]\n'
+            '"DeviceDesc"="%BTHLE\\\\DevicePDO.DeviceDesc%;BluetoothLE Device"\n'
+        )
+        monkeypatch.setattr(windows_registry, "export", lambda _: registry_data)
+
+        config = windows_registry.export_as_config(r"ControlSet001\Enum\BTHLE")
+        key = r"PYTHONCHNTPWEXCHANGE\ControlSet001\Enum\BTHLE\Dev_test"
+
+        assert config.get(key, '"DeviceDesc"') == r'"%BTHLE\\DevicePDO.DeviceDesc%;BluetoothLE Device"'
+
 
 class TestImport:
     sample_reg_key = r"ControlSet001\Control\Bluetooth\Audio\Hfp"

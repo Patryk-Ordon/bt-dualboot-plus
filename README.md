@@ -41,6 +41,47 @@ NOTES:
   (ii) [--backup vs --no-backup](#--backup-vs---no-backup): you will be asked about your Windows Registry backup strategy
   (iii) use `--dry-run` to preview any command effects
 
+### BLE devices (Linux / BlueZ ↔ Windows)
+
+BLE-only devices do not use a Windows `LinkKey`. `bt-dualboot` reads the Windows
+`LTK`, `IRK`, `EDIV`, `ERand`, optional signature keys and `Address`, then writes
+the corresponding key sections to BlueZ's device `info` file. Classic BR/EDR
+devices continue to use their `LinkKey` as before.
+
+1. Pair the device in Windows and Linux first, then boot Linux and mount the
+   Windows partition read-write.
+2. Use the Linux address shown by `bt-dualboot -l` (the existing BlueZ folder
+   name), preview the operation, then synchronize that device:
+
+```console
+$ sudo bt-dualboot --dry-run --sync EE:27:7D:83:AD:F6
+$ sudo bt-dualboot --no-backup --sync EE:27:7D:83:AD:F6
+```
+
+For BLE, this operation updates BlueZ from Windows' BLE keys. It stops and
+runtime-masks `bluetooth.service` while editing BlueZ state, backs up the old
+device directory under `/var/backup/bt-dualboot/bluez`, and restarts the service
+afterward. When Windows' `Address` differs from the existing BlueZ device
+directory, the old directory is moved to the Windows address after backup.
+Review the warning and `--dry-run` output before applying that address change.
+
+BLE devices are automatically matched only when their addresses (without
+conflicting IRKs) or key identity prove the pairing. Conflicting IRKs and
+unmatched records are never paired just because they are the only remaining
+entries. `--sync-all` or `--sync MAC` in an
+interactive terminal shows the BlueZ device and Windows address/key-availability
+candidates, then asks you to select the matching Windows record. Choose `0` to
+skip a device. In non-interactive use the tool refuses to guess; run `-l` for
+the candidate details, then use an interactive sync. This is important when
+multiple devices have similar names. Do not copy the same keys into multiple
+BlueZ directories.
+
+The Windows name is shown when it can be found in the Bluetooth pairing record
+or the `Enum\BTHLE` / `Enum\BTHENUM` registry entries; some records store no
+recoverable name, in which case the tool says so. For devices
+listed under “Needs sync”, the output also identifies which required BLE fields
+(`LTK`, `EDIV`, `ERand`) differ without exposing their values.
+
 ### Usage: choose device manually
 
 1. List devices info
@@ -261,4 +302,3 @@ Backup Windows Registry:
 First priority is to extend list of tested and supported OS.
 
 General roadmap assumes creating GUI and background service versions, adding sync Linux to Linux ability. It will be implemented on demand - give a voice at https://github.com/x2es/bt-dualboot/issues/2
-
