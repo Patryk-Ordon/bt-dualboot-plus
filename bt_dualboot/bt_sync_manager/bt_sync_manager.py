@@ -357,19 +357,30 @@ class BtSyncManager:
         index = self._index_devices()
 
         common_devices_macs = [mac for mac, devices in index.items() if len(devices) == 2]
-        needs_sync_devices = []
+        needs_sync_by_device = {}
+
+        def add_sync_reason(device, reason):
+            key = (device.adapter_mac, device.mac)
+            if key in needs_sync_by_device:
+                existing_device = needs_sync_by_device[key]
+                existing_device.sync_reason = "{}; {}".format(existing_device.sync_reason, reason)
+            else:
+                device.sync_reason = reason
+                needs_sync_by_device[key] = device
+
         for mac in common_devices_macs:
             linux_device, windows_device = index[mac]
             if linux_device.pairing_key != windows_device.pairing_key:
-                linux_device.sync_reason = "LinkKey differs"
-                needs_sync_devices.append(linux_device)
+                add_sync_reason(linux_device, "LinkKey differs")
 
         for linux_device, windows_device in self._ble_matches():
             mismatch_fields = self._ble_mismatch_fields(linux_device, windows_device)
             if mismatch_fields:
-                linux_device.sync_reason = "BLE fields differ: {}".format(", ".join(mismatch_fields))
-                needs_sync_devices.append(linux_device)
-        return needs_sync_devices
+                add_sync_reason(
+                    linux_device,
+                    "BLE fields differ: {}".format(", ".join(mismatch_fields)),
+                )
+        return list(needs_sync_by_device.values())
 
     def devices_absent_windows(self):
         """
@@ -471,10 +482,11 @@ class BtSyncManager:
         with self.no_cache():
             index = self._index_devices()
             ble_matches = self._ble_matches()
-            ble_by_linux_mac = {
-                linux_device.mac: (linux_device, windows_device)
-                for linux_device, windows_device in ble_matches
-            }
+            ble_by_linux_mac = {}
+            for linux_device, windows_device in ble_matches:
+                ble_by_linux_mac.setdefault(linux_device.mac, []).append(
+                    (linux_device, windows_device)
+                )
 
             needs_sync_macs = [device.mac for device in self.devices_needs_sync()]
             absent_in_needs_sync = set(target_items_macs) - set(needs_sync_macs)
@@ -484,8 +496,9 @@ class BtSyncManager:
 
             devices_for_update = []
             for device_mac in target_items_macs:
-                if device_mac in ble_by_linux_mac:
-                    linux_device, windows_device = ble_by_linux_mac[device_mac]
+                for linux_device, windows_device in ble_by_linux_mac.get(device_mac, []):
+                    if not self._ble_mismatch_fields(linux_device, windows_device):
+                        continue
                     if windows_device.mac != linux_device.mac:
                         print(
                             "WARNING: BlueZ address {} differs from Windows address {}.".format(
@@ -500,12 +513,19 @@ class BtSyncManager:
                         windows_device.ble_keys,
                         dry_run=dry_run,
                     )
-                    continue
 
-                if device_mac not in index.keys():
+                device_pair = index.get(device_mac)
+                if device_pair is None:
+                    if ble_by_linux_mac.get(device_mac):
+                        continue
                     raise DeviceNotFoundError(f"Can't push {device_mac}! Not found!")
 
-                device_linux, device_windows = index[device_mac]
+                if len(device_pair) != 2:
+                    if ble_by_linux_mac.get(device_mac):
+                        continue
+                    raise DeviceNotFoundError(f"Can't push {device_mac}! Not found!")
+
+                device_linux, device_windows = device_pair
 
                 if not device_linux.is_source_linux():
                     raise DeviceNotFoundError(f"Can't push {device_mac}! Not found on Linux!")
@@ -513,8 +533,9 @@ class BtSyncManager:
                 if device_windows is None:
                     raise DeviceNotFoundError(f"Can't push {device_mac}! Not found on Windows!")
 
-                device_windows.pairing_key = device_linux.pairing_key
-                devices_for_update.append(device_windows)
+                if device_linux.pairing_key != device_windows.pairing_key:
+                    device_windows.pairing_key = device_linux.pairing_key
+                    devices_for_update.append(device_windows)
 
             if dry_run is not True and devices_for_update:
                 self._update_windows_registry(devices_for_update)

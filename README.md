@@ -47,6 +47,8 @@ BLE-only devices do not use a Windows `LinkKey`. `bt-dualboot` reads the Windows
 `LTK`, `IRK`, `EDIV`, `ERand`, optional signature keys and `Address`, then writes
 the corresponding key sections to BlueZ's device `info` file. Classic BR/EDR
 devices continue to use their `LinkKey` as before.
+For dual-mode devices that have both a `LinkKey` and BLE keys, both key sets
+are synchronized independently.
 
 1. Pair the device in Windows and Linux first, then boot Linux and mount the
    Windows partition read-write.

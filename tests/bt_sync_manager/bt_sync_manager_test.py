@@ -166,6 +166,70 @@ def test_push_syncs_ble_from_windows_to_bluez_when_addresses_differ(monkeypatch)
     ]
 
 
+def test_push_syncs_classic_and_ble_keys_for_dual_mode_device(monkeypatch):
+    mac = "C0:C7:F4:62:42:F2"
+    adapter_mac = "00:11:22:33:44:55"
+    shared_irk = "AB" * 16
+    linux_device = BluetoothDevice(
+        source=BluetoothDevice.source_linux(),
+        mac=mac,
+        adapter_mac=adapter_mac,
+        pairing_key="11" * 16,
+        ble_keys={"ltk": "A1" * 16, "ediv": 1, "erand": 2, "irk": shared_irk},
+        supported_technologies="BR/EDR;LE;",
+    )
+    windows_classic_device = BluetoothDevice(
+        source=BluetoothDevice.source_windows(),
+        mac=mac,
+        adapter_mac=adapter_mac,
+        pairing_key="22" * 16,
+    )
+    windows_ble_device = BluetoothDevice(
+        source=BluetoothDevice.source_windows(),
+        mac=mac,
+        registry_mac=mac,
+        adapter_mac=adapter_mac,
+        ble_keys={"ltk": "B2" * 16, "ediv": 3, "erand": 4, "irk": shared_irk},
+        supported_technologies="LE;",
+    )
+
+    class Registry:
+        def __init__(self):
+            self.imported = None
+
+        def import_dict(self, data):
+            self.imported = data
+
+    registry = Registry()
+    monkeypatch.setattr(bt_sync_module, "get_linux_devices", lambda: [linux_device])
+    monkeypatch.setattr(
+        bt_sync_module,
+        "get_windows_devices",
+        lambda _: [windows_classic_device, windows_ble_device],
+    )
+    ble_updates = []
+    monkeypatch.setattr(
+        bt_sync_module,
+        "synchronize_bluez_device",
+        lambda *args, **kwargs: ble_updates.append((args, kwargs)),
+    )
+
+    manager = BtSyncManager(registry)
+    devices_needing_sync = manager.devices_needs_sync()
+    assert devices_needing_sync == [linux_device]
+    assert "LinkKey differs" in linux_device.sync_reason
+    assert "BLE fields differ" in linux_device.sync_reason
+
+    manager.push(mac)
+
+    assert len(ble_updates) == 1
+    assert registry.imported == {
+        r"ControlSet001\Services\BTHPORT\Parameters\Keys\001122334455": {
+            '"c0c7f46242f2"': "hex:" + ",".join(["11"] * 16)
+        }
+    }
+
+
 def test_ble_devices_match_by_irk_when_addresses_differ_and_multiple_devices_exist(monkeypatch):
     shared_irk = "AB" * 16
     linux_keyboard = BluetoothDevice(
